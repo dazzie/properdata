@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { Suspense, useState, useCallback, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 const COUNTIES = [
@@ -279,7 +279,7 @@ const S = {
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
-export default function SearchPage() {
+function SearchPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -626,5 +626,14 @@ export default function SearchPage() {
         Data source: Property Price Register (psr.ie). Updated weekly. All prices as recorded at time of sale.
       </div>
     </div>
+  );
+}
+
+// useSearchParams needs a Suspense boundary, or the production build fails.
+export default function SearchPage() {
+  return (
+    <Suspense>
+      <SearchPageContent />
+    </Suspense>
   );
 }
