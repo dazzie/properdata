@@ -45,6 +45,8 @@ Required under Article 30 GDPR. Maintain a document listing:
 - Recipients (Anthropic for AI inference, Sentry for error monitoring, etc.)
 - Data transfers outside the EEA (e.g., Anthropic API processes in US — covered by SCCs)
 
+**Register change tracking (added Dec 2026).** Lawful basis: legitimate interest, public registers. Data: commercial valuations, derelict sites entries and planning applications for Westmeath. Planning applicant fields are never requested, and the derelict file does not name owners; addresses are kept. Retention: history is kept indefinitely, since change over time is the purpose. Recipients: Resend and Slack, for the operator's own digest only. Republishing derelict register entries needs its own check: the state catalogue does not list that register as open data.
+
 ### Subprocessors
 
 Document and surface in privacy policy:

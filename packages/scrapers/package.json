@@ -15,10 +15,12 @@
     "drizzle-orm": "^0.36.0",
     "fflate": "^0.8.2",
     "iconv-lite": "^0.6.3",
-    "papaparse": "^5.4.1"
+    "papaparse": "^5.4.1",
+    "proj4": "^2.20.8"
   },
   "devDependencies": {
     "@types/papaparse": "^5.3.15",
+    "@types/proj4": "^2.19.0",
     "typescript": "^5.6.2"
   }
 }

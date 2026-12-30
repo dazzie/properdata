@@ -28,3 +28,20 @@ export async function notifyDraftReady(opts: {
   ];
   await notifySlack(lines.join('\n'));
 }
+
+/**
+ * Email the operator through Resend. Returns false when email is not configured;
+ * throws when a configured send fails, so the caller can retry.
+ */
+export async function emailOperator(opts: { subject: string; text: string }): Promise<boolean> {
+  const { RESEND_API_KEY, RESEND_FROM_ADDRESS, DIGEST_EMAIL_TO } = process.env;
+  if (!RESEND_API_KEY || !RESEND_FROM_ADDRESS || !DIGEST_EMAIL_TO) return false;
+
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: RESEND_FROM_ADDRESS, to: [DIGEST_EMAIL_TO], ...opts }),
+  });
+  if (!response.ok) throw new Error(`Resend returned ${response.status}`);
+  return true;
+}

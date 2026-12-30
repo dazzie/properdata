@@ -15,6 +15,13 @@
       "when": 1777872052004,
       "tag": "0001_empty_sharon_ventura",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798663396683,
+      "tag": "0002_change_tracking",
+      "breakpoints": true
     }
   ]
 }

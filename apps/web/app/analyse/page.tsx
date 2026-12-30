@@ -322,7 +322,7 @@ function walkabilityColor(score: number): string {
 // Component
 // ---------------------------------------------------------------------------
 
-export default function AnalysePage() {
+function AnalysePageContent() {
   const urlParams = useSearchParams();
   const [form, setForm] = useState({
     address: urlParams.get('address') ?? '',
@@ -1623,3 +1623,12 @@ const S: Record<string, React.CSSProperties> = {
     padding: '1rem', background: '#fafafa', borderRadius: '8px', border: '1px solid #eee',
   },
 };
+
+// useSearchParams needs a Suspense boundary, or the production build fails.
+export default function AnalysePage() {
+  return (
+    <Suspense>
+      <AnalysePageContent />
+    </Suspense>
+  );
+}

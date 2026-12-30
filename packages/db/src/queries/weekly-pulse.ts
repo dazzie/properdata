@@ -128,7 +128,8 @@ export async function assembleWeeklyPulseData(
 
     const m = metricsRows[0];
 
-    // 3. Get notable sales from the past 7 days for this town
+    // 3. Notable sales recorded in the past 7 days for this town. PPR entries appear
+    // weeks after the sale, so filtering on sale_date would miss nearly all of them.
     const salesRows = await sql(
       `SELECT
         COALESCE(address_normalised, address_raw) AS address,
@@ -138,8 +139,9 @@ export async function assembleWeeklyPulseData(
         is_new AS "isNew"
       FROM sales
       WHERE town_id = $1
-        AND sale_date >= ($2::date - INTERVAL '7 days')
-        AND sale_date <= $2::date
+        AND created_at >= ($2::date - INTERVAL '7 days')
+        AND created_at < ($2::date + INTERVAL '1 day')
+        AND sale_date >= ($2::date - INTERVAL '180 days')
       ORDER BY price DESC
       LIMIT 10`,
       [townId, endDate],
