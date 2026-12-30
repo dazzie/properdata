@@ -155,32 +155,59 @@ describe('derelict register', () => {
     `\\trowd\\cellx1000\\cellx2000\\pard\\intbl ${cells.join('\\cell ')}\\cell\\row\n`;
   const document = (body: string) =>
     `{\\rtf1\\ansi\\uc1{\\fonttbl{\\f0 Arial;}}{\\*\\generator Word;}\\pard Register intro\\par\n${body}}`;
-  const sample = document(
-    row(['No.', 'Location of Site', 'Owner', 'Date Entered']) +
-      row(['1', "O\\'92Example Terrace,\\par Mullingar", 'A Person', '01/02/2026']) +
-      row(['2', '4 Test Road, Ath\\u233?lone', 'B Person', '03/04/2026']),
-  );
+  // Headings as published in December 2026; the sites are invented.
+  const header = [
+    'DS File No',
+    'Address of Property',
+    'Town / Townlands',
+    'INTENTION TO S8 (2) REGISTER Notice Issued',
+    'WORKS REQUIRED S11 Notice served',
+    'ENTRY ONTO REGISTER S8 (7) Notice Served',
+  ];
+  const blank = ['', '', '', '', '', ''];
+  const parse = (...sites: string[][]) =>
+    derelict.parseDerelictRegister(document([header, ...sites, blank].map(row).join('')));
+  const site = ['101', '1 Test Road, Moate n37ab12', 'Moate', '9/9/99', '', ''];
 
   it('reads RTF table cells and escapes', () => {
-    expect(rtf.readRtfRows(sample)[1]).toEqual([
-      '1',
-      'O’Example Terrace, Mullingar',
-      'A Person',
-      '01/02/2026',
+    const cells = ["O\\'92Example Terrace,\\par Mullingar", 'Ath\\u233?lone'];
+    expect(rtf.readRtfRows(document(row(cells)))).toEqual([
+      ['O’Example Terrace, Mullingar', 'Athélone'],
     ]);
-    expect(rtf.readRtfRows(sample)[2]?.[1]).toBe('4 Test Road, Athélone');
   });
 
-  it('drops owners and row numbers, and keys on address', () => {
-    const records = derelict.parseDerelictRegister(sample);
-    expect(records).toHaveLength(2);
-    expect(records[0]!.data.fields).toEqual({ 'Date Entered': '01/02/2026' });
-    expect(JSON.stringify(records)).not.toContain('Person');
+  it('parses the published layout and skips blank rows', () => {
+    expect(parse(site)).toEqual([
+      {
+        entityKey: 'DS 101',
+        address: '1 Test Road, Moate n37ab12',
+        eircode: 'N37 AB12',
+        lng: null,
+        lat: null,
+        data: {
+          town: 'Moate',
+          intentionNotice: '1999-09-09',
+          worksNotice: null,
+          registerEntry: null,
+        },
+      },
+    ]);
+  });
+
+  it('distinguishes entry on the register from notices and reformatting', () => {
+    const change = (cells: string[]) =>
+      derelict.detectDerelictChanges(parse(site)[0]!, parse(cells)[0]!)[0]?.changeType;
+    expect(change([...site.slice(0, 5), '01/02/2027'])).toBe('entered_register');
+    expect(change([...site.slice(0, 4), '01/02/2027', ''])).toBe('notice_updated');
+    expect(change(['101', '1 Test Rd., Moate', 'Moate', '09/09/1999', '', ''])).toBe(
+      'record_corrected',
+    );
   });
 
   it('refuses a layout it does not recognise', () => {
-    expect(() => derelict.parseDerelictRegister(document(row(['x', 'y'])))).toThrow(
-      /not recognised/,
+    const renamed = header.map((h) => h.replace(/.*S11.*/, 'Other'));
+    expect(() => derelict.parseDerelictRegister(document(row(renamed) + row(site)))).toThrow(
+      /no worksNotice column/,
     );
   });
 
@@ -276,6 +303,27 @@ describe('digest text', () => {
     expect(text).toContain('No changes this period.');
     expect(text).toContain('© Tailte Éireann, CC BY 4.0');
     expect(text).not.toContain('DATA PROBLEMS');
+  });
+
+  it('does not call a site registered when it only has an intention notice', () => {
+    const added = (address: string, registerEntry: string | null) => ({
+      source: 'derelict_sites',
+      changeType: 'added',
+      address,
+      before: null,
+      after: { intentionNotice: '2026-07-22', registerEntry },
+      detectedOn: '2027-01-10',
+    });
+    const { text } = digest.formatChangeDigest({
+      ...empty,
+      changes: [added('1 Test Road', null), added('2 Test Road', '2027-01-05')],
+    });
+    expect(text).toContain(
+      'ENTERED ON THE DERELICT REGISTER (1)\n- 2 Test Road: entered 2027-01-05',
+    );
+    expect(text).toContain(
+      'NOT YET ON THE REGISTER (1)\n- 1 Test Road: intention notice 2026-07-22',
+    );
   });
 
   it('surfaces a rejected or stale source instead of implying no change', () => {

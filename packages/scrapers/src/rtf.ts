@@ -4,7 +4,7 @@
  * \'hh (Windows-1252) and \uN escapes, and nested tables.
  */
 
-import iconv from 'iconv-lite';
+const windows1252 = new TextDecoder('windows-1252');
 
 const SKIPPED = new Set([
   'fonttbl',
@@ -64,7 +64,7 @@ export function readRtfRows(rtf: string): string[][] {
       state = stack.pop() ?? { skip: false, uc: 1 };
       fallback = 0;
     } else if (hex) {
-      emit(iconv.decode(Buffer.from(hex, 'hex'), 'win1252'));
+      emit(windows1252.decode(Uint8Array.of(parseInt(hex, 16))));
     } else if (plain) {
       emit(plain);
     } else if (symbol) {

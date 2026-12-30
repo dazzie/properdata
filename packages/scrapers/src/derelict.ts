@@ -4,11 +4,13 @@
  * The council publishes the register as an RTF file with the date in its name,
  * so the current link is read from the council page on each run.
  *
- * Owner and occupier columns are dropped on parse: they are personal data and
- * tracking a site's status does not need them.
+ * The file lists sites at three stages, one date column each:
+ *   S8(2) intention to register -> S11 works required -> S8(7) entry on register
+ * So a listed site is only on the statutory register once it has an S8(7) date.
  */
 
 import { readRtfRows } from './rtf';
+import { normaliseEircode } from './tailte';
 import {
   runSnapshot,
   type DetectedChange,
@@ -23,7 +25,7 @@ export const DERELICT_ATTRIBUTION = 'Derelict Sites Register: Westmeath County C
 const REGISTER_PAGE =
   'https://www.westmeathcoco.ie/en/ourservices/regenerationandcapitalprojects/derelictsites/';
 
-// The register held 70 entries in September 2026.
+// The file listed 76 sites in December 2026.
 export const DERELICT_LIMITS: SnapshotLimits = {
   minRows: 20,
   maxDropShare: 0.25,
@@ -32,12 +34,20 @@ export const DERELICT_LIMITS: SnapshotLimits = {
 };
 
 export interface DerelictData {
-  fields: Record<string, string>;
+  town: string | null;
+  intentionNotice: string | null;
+  worksNotice: string | null;
+  registerEntry: string | null;
 }
 
-const ADDRESS_HEADER = /address|location|situat|description of (site|land|property)/i;
-const PERSONAL_HEADER = /owner|occupier|name|contact/i;
-const ROW_NUMBER_HEADER = /^(no\.?|#|item|row)$/i;
+const COLUMNS = {
+  fileNumber: /file no/i,
+  address: /address/i,
+  town: /town/i,
+  intentionNotice: /S\.?\s*8\s*\(2\)|intention/i,
+  worksNotice: /S\.?\s*11|works required/i,
+  registerEntry: /S\.?\s*8\s*\(7\)|entry onto/i,
+};
 
 export function findRegisterLink(html: string, pageUrl = REGISTER_PAGE): string {
   const links = [...html.matchAll(/<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
@@ -60,53 +70,58 @@ export function findRegisterLink(html: string, pageUrl = REGISTER_PAGE): string 
   return url.toString();
 }
 
-function addressKey(address: string): string {
-  return address
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, ' ')
-    .replace(/\bCO(UNTY)? WESTMEATH\b/g, '')
-    .trim()
-    .slice(0, 280);
+/** The register mixes 9/9/99 and 09/09/1999; reformatting a date is not a change. */
+export function normaliseDates(value: string): string {
+  return value.replace(
+    /\b(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b/g,
+    (_, day: string, month: string, year: string) => {
+      const fullYear = year.length === 4 ? year : `${Number(year) >= 90 ? '19' : '20'}${year}`;
+      return `${fullYear}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+    },
+  );
 }
 
 export function parseDerelictRegister(rtf: string): RegisterRecord<DerelictData>[] {
   const rows = readRtfRows(rtf);
-  const headerIndex = rows.findIndex(
-    (row) => row.length > 1 && row.some((c) => c.length < 60 && ADDRESS_HEADER.test(c)),
-  );
-  const header = rows[headerIndex];
-  if (!header) {
-    throw new Error(`Register layout not recognised: ${rows.length} table rows, no address column`);
-  }
-  const addressColumn = header.findIndex((c) => ADDRESS_HEADER.test(c));
-  const headerText = header.join('|');
+  const headerIndex = rows.findIndex((row) => row.some((c) => COLUMNS.fileNumber.test(c)));
+  const header = rows[headerIndex] ?? [];
+  const column = (name: keyof typeof COLUMNS) => {
+    const index = header.findIndex((c) => COLUMNS[name].test(c));
+    if (index < 0) {
+      throw new Error(`Register layout not recognised: no ${name} column in ${rows.length} rows`);
+    }
+    return index;
+  };
+  // Resolved by name up front, so a reworked layout fails rather than shifting dates.
+  const at = {
+    fileNumber: column('fileNumber'),
+    address: column('address'),
+    town: column('town'),
+    intentionNotice: column('intentionNotice'),
+    worksNotice: column('worksNotice'),
+    registerEntry: column('registerEntry'),
+  };
 
-  const occurrences = new Map<string, number>();
   return rows.slice(headerIndex + 1).flatMap((row) => {
-    const address = row[addressColumn];
-    const isRepeatedHeader = row.join('|') === headerText;
-    if (!address || isRepeatedHeader || row.length < 2) return [];
+    const fileNumber = row[at.fileNumber];
+    const address = row[at.address];
+    const isRepeatedHeader = COLUMNS.fileNumber.test(fileNumber ?? '');
+    if (!fileNumber || !address || isRepeatedHeader) return [];
 
-    const fields: Record<string, string> = {};
-    header.forEach((label, i) => {
-      if (!label || i === addressColumn) return;
-      if (PERSONAL_HEADER.test(label) || ROW_NUMBER_HEADER.test(label)) return;
-      fields[label] = row[i] ?? '';
-    });
-
-    // Two sites can share an address, so number the repeats.
-    const key = addressKey(address);
-    const occurrence = (occurrences.get(key) ?? 0) + 1;
-    occurrences.set(key, occurrence);
-
+    const eircode = address.match(/\b[A-Z]\d[\dW]\s?[0-9A-Z]{4}\b/i)?.[0];
     return [
       {
-        entityKey: occurrence === 1 ? key : `${key} #${occurrence}`,
+        entityKey: `DS ${fileNumber}`,
         address,
-        eircode: null,
+        eircode: normaliseEircode(eircode),
         lng: null,
         lat: null,
-        data: { fields },
+        data: {
+          town: row[at.town] || null,
+          intentionNotice: normaliseDates(row[at.intentionNotice] ?? '') || null,
+          worksNotice: normaliseDates(row[at.worksNotice] ?? '') || null,
+          registerEntry: normaliseDates(row[at.registerEntry] ?? '') || null,
+        },
       },
     ];
   });
@@ -116,14 +131,16 @@ export function detectDerelictChanges(
   before: RegisterRecord<DerelictData>,
   after: RegisterRecord<DerelictData>,
 ): DetectedChange[] {
-  const [a, b] = [before.data.fields, after.data.fields];
-  const changed = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
-  if (changed.length === 0) {
-    return [{ changeType: 'record_corrected', significance: 'low', before: null, after: null }];
+  const [a, b] = [before.data, after.data];
+  const change = (changeType: string, significance: DetectedChange['significance']) => [
+    { changeType, significance, before: { ...a }, after: { ...b } },
+  ];
+  if (!a.registerEntry && b.registerEntry) return change('entered_register', 'high');
+  if (a.registerEntry !== b.registerEntry) return change('notice_updated', 'medium');
+  if (a.intentionNotice !== b.intentionNotice || a.worksNotice !== b.worksNotice) {
+    return change('notice_updated', 'medium');
   }
-  const pick = (source: Record<string, string>) =>
-    Object.fromEntries(changed.map((key) => [key, source[key] ?? null]));
-  return [{ changeType: 'entry_updated', significance: 'medium', before: pick(a), after: pick(b) }];
+  return change('record_corrected', 'low');
 }
 
 export async function fetchDerelictRegister(): Promise<RegisterRecord<DerelictData>[]> {
@@ -151,7 +168,7 @@ export async function snapshotDerelict(opts: {
     snapshotDate: opts.snapshotDate,
     limits: DERELICT_LIMITS,
     detect: detectDerelictChanges,
-    describe: (record) => ({ ...record.data.fields }),
+    describe: (record) => ({ ...record.data }),
     force: opts.force,
   });
 }

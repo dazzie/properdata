@@ -10,6 +10,12 @@ const MAX_LISTED = 25;
 // Runs are weekly, so a source older than this missed its last run.
 const STALE_SNAPSHOT_DAYS = 6;
 
+const NOTICES = {
+  intentionNotice: 'intention notice (S8(2))',
+  worksNotice: 'works notice (S11)',
+  registerEntry: 'register entry (S8(7))',
+};
+
 const euro = (value: unknown) =>
   typeof value === 'number' ? `€${Math.round(value).toLocaleString('en-IE')}` : 'not stated';
 
@@ -38,12 +44,14 @@ function changeLine({ changeType, address, before, after }: DigestChange): strin
       return after && 'uses' in after
         ? `${place}: ${list(after.uses)}, ${euro(after.valuation)}`
         : place;
-    case 'entry_updated': {
-      const edits = Object.keys(after ?? {}).map(
-        (key) => `${key}: ${before?.[key] || 'blank'} → ${after?.[key] || 'blank'}`,
-      );
+    case 'notice_updated': {
+      const edits = Object.entries(NOTICES)
+        .filter(([key]) => before?.[key] !== after?.[key])
+        .map(([key, label]) => `${label} ${before?.[key] ?? 'none'} → ${after?.[key] ?? 'none'}`);
       return `${place}: ${edits.join('; ')}`;
     }
+    case 'entered_register':
+      return `${place}: entered ${after?.registerEntry}`;
     default:
       return place;
   }
@@ -108,9 +116,24 @@ export function formatChangeDigest(digest: ChangeDigest): { subject: string; tex
   );
   section('New on the valuation list', linesFor(TAILTE_SOURCE, 'added'));
   section('Gone from the valuation list', linesFor(TAILTE_SOURCE, 'removed'));
-  section('Added to the derelict register', linesFor(DERELICT_SOURCE, 'added'));
-  section('Removed from the derelict register', linesFor(DERELICT_SOURCE, 'removed'));
-  section('Derelict entry updated', linesFor(DERELICT_SOURCE, 'entry_updated'));
+  // A newly listed site may only have an intention notice, so it is not yet registered.
+  const listed = digest.changes.filter(
+    (c) => c.source === DERELICT_SOURCE && c.changeType === 'added',
+  );
+  section('Entered on the derelict register', [
+    ...linesFor(DERELICT_SOURCE, 'entered_register'),
+    ...listed
+      .filter((c) => c.after?.registerEntry)
+      .map((c) => `${c.address}: entered ${c.after?.registerEntry}`),
+  ]);
+  section(
+    'Derelict sites newly listed, not yet on the register',
+    listed
+      .filter((c) => !c.after?.registerEntry)
+      .map((c) => `${c.address}: intention notice ${c.after?.intentionNotice ?? 'not dated'}`),
+  );
+  section('Derelict notices updated', linesFor(DERELICT_SOURCE, 'notice_updated'));
+  section('No longer listed as derelict', linesFor(DERELICT_SOURCE, 'removed'));
 
   const { sales } = digest;
   if (sales.count > 0) {

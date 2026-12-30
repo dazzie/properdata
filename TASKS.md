@@ -113,7 +113,7 @@ See `.claude/sprints/sprint-5-ux-novelty.md`.
 - [x] 6.3 — Planning ingest from the national database, replacing per-council scraping (`planning.ts`)
 - [x] 6.4 — Change-of-use signals: planning matched to valuation records (`use-signals.ts`)
 - [x] 6.5 — Weekly change digest by email/Slack (`digest.ts`)
-- [ ] 6.6 — Confirm the derelict parser against the real RTF (`pnpm tsx scripts/registers.ts check`)
+- [x] 6.6 — Confirm the derelict parser against the real RTF (76 sites, December 2026 file)
 - [ ] 6.7 — Apply migration `0002_change_tracking` and take the baseline snapshot
 
 ---
