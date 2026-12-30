@@ -106,9 +106,20 @@ See `.claude/sprints/sprint-5-ux-novelty.md`.
 
 ---
 
+## Sprint 6 — Change Tracking (Westmeath)
+
+- [x] 6.1 — Tailte valuation snapshots + diff (`packages/scrapers/src/{register,tailte}.ts`)
+- [x] 6.2 — Derelict sites register tracker (`derelict.ts`, `rtf.ts`)
+- [x] 6.3 — Planning ingest from the national database, replacing per-council scraping (`planning.ts`)
+- [x] 6.4 — Change-of-use signals: planning matched to valuation records (`use-signals.ts`)
+- [x] 6.5 — Weekly change digest by email/Slack (`digest.ts`)
+- [ ] 6.6 — Confirm the derelict parser against the real RTF (`pnpm tsx scripts/registers.ts check`)
+- [ ] 6.7 — Apply migration `0002_change_tracking` and take the baseline snapshot
+
+---
+
 ## Backlog (no sprint assigned yet)
 
-- [ ] ePlanning portal scraping (per-council, Browserless-based)
 - [ ] CSO StatBank ingestion (RPPI, transaction volumes)
 - [ ] Stripe billing integration (Phase 3, when moving off Substack)
 - [ ] Clerk auth integration (Phase 3)

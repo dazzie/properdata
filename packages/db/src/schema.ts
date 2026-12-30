@@ -11,6 +11,9 @@
  *   events            - Internal event log (for agent orchestration)
  *   cso_stats         - CSO StatBank data (RPPI, transaction volumes)
  *   rtb_rents         - RTB/ESRI Rent Index (county/quarter rents)
+ *   register_snapshots - One row per fetch of a tracked public register
+ *   register_records  - Versioned register entries (current + history)
+ *   register_changes  - Detected changes between register snapshots
  *
  * Conventions:
  *   - All tables have created_at and updated_at timestamps
@@ -32,6 +35,7 @@ import {
   date,
   timestamp,
   boolean,
+  doublePrecision,
   jsonb,
   uniqueIndex,
   index,
@@ -395,6 +399,81 @@ export const rtbRents = pgTable(
 );
 
 // -----------------------------------------------------------------------------
+// Register change tracking
+//
+// The sources (Tailte valuations, derelict sites register) only publish current
+// state, so history exists only from the first snapshot we take. A record gets a
+// new row when its content changes: valid_to IS NULL marks the current version.
+// -----------------------------------------------------------------------------
+
+export const registerSnapshots = pgTable(
+  'register_snapshots',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    source: varchar('source', { length: 50 }).notNull(),
+    scope: varchar('scope', { length: 100 }).notNull(),
+    snapshotDate: date('snapshot_date').notNull(),
+    // baseline | applied | rejected
+    status: varchar('status', { length: 20 }).notNull(),
+    rowCount: integer('row_count').notNull(),
+    reason: text('reason'),
+    stats: jsonb('stats').$type<Record<string, number>>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('register_snapshots_source_idx').on(table.source, table.scope, table.createdAt)],
+);
+
+export const registerRecords = pgTable(
+  'register_records',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    source: varchar('source', { length: 50 }).notNull(),
+    scope: varchar('scope', { length: 100 }).notNull(),
+    entityKey: varchar('entity_key', { length: 300 }).notNull(),
+    contentHash: varchar('content_hash', { length: 64 }).notNull(),
+    address: text('address'),
+    eircode: varchar('eircode', { length: 8 }),
+    lng: doublePrecision('lng'),
+    lat: doublePrecision('lat'),
+    data: jsonb('data').notNull().$type<Record<string, unknown>>(),
+    validFrom: date('valid_from').notNull(),
+    validTo: date('valid_to'),
+    // Set on the first snapshot that lacks the record; removal needs a second.
+    missingSince: date('missing_since'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('register_records_current_idx')
+      .on(table.source, table.scope, table.entityKey)
+      .where(sql`valid_to IS NULL`),
+    index('register_records_history_idx').on(table.source, table.entityKey, table.validFrom),
+    index('register_records_eircode_idx').on(table.eircode),
+  ],
+);
+
+export const registerChanges = pgTable(
+  'register_changes',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    source: varchar('source', { length: 50 }).notNull(),
+    scope: varchar('scope', { length: 100 }).notNull(),
+    entityKey: varchar('entity_key', { length: 300 }).notNull(),
+    changeType: varchar('change_type', { length: 50 }).notNull(),
+    // high | medium | low
+    significance: varchar('significance', { length: 10 }).notNull(),
+    address: text('address'),
+    before: jsonb('before').$type<Record<string, unknown>>(),
+    after: jsonb('after').$type<Record<string, unknown>>(),
+    detectedOn: date('detected_on').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('register_changes_created_idx').on(table.createdAt),
+    index('register_changes_entity_idx').on(table.source, table.entityKey),
+  ],
+);
+
+// -----------------------------------------------------------------------------
 // Materialised view: town_metrics
 //
 // Refreshed daily via /api/cron/metrics-refresh.
@@ -481,6 +560,9 @@ export const schema = {
   events,
   csoStats,
   rtbRents,
+  registerSnapshots,
+  registerRecords,
+  registerChanges,
   apiKeys,
   apiUsage,
 };
@@ -499,3 +581,5 @@ export type Event = typeof events.$inferSelect;
 export type ApiKey = typeof apiKeys.$inferSelect;
 export type NewApiKey = typeof apiKeys.$inferInsert;
 export type ApiUsage = typeof apiUsage.$inferSelect;
+export type RegisterRecordRow = typeof registerRecords.$inferSelect;
+export type RegisterChangeRow = typeof registerChanges.$inferSelect;

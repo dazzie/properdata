@@ -74,3 +74,16 @@ export {
   type MicroclimateResult,
   type ClimateNormals,
 } from './queries/microclimate';
+export {
+  findUseSignals,
+  isChangeOfUse,
+  matchConfidence,
+  type UseSignal,
+  type MatchConfidence,
+} from './queries/use-signals';
+export {
+  assembleChangeDigest,
+  lastDigestEnd,
+  type ChangeDigest,
+  type DigestChange,
+} from './queries/change-digest';
